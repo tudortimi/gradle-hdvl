@@ -28,6 +28,7 @@ import java.util.zip.ZipFile
 
 import static org.gradle.testkit.runner.TaskOutcome.NO_SOURCE
 import static org.gradle.testkit.runner.TaskOutcome.SUCCESS
+import static org.gradle.testkit.runner.TaskOutcome.UP_TO_DATE
 
 class SystemVerilogPluginSpec extends Specification {
     @TempDir FileSystemFixture testProjectDir
@@ -413,6 +414,36 @@ class SystemVerilogPluginSpec extends Specification {
         !lineWithIncdir.contains("src")
         !lineWithIncdir.contains("main")
         lineWithIncdir.endsWith("sv")
+    }
+
+    def "args file tasks ignore build outputs when the project directory is a source directory"() {
+        testProjectDir.create {
+            file('dummy.sv') << ''
+        }
+        buildFile << """
+            sourceSets.main.sv.srcDir '.'
+            layout.buildDirectory.set(layout.projectDirectory.dir('out'))
+        """
+        def runner = FunctionalTestRunner.create()
+            .withProjectDir(testProjectDir.currentPath.toFile())
+            .withArguments('genXrunArgsFile', 'genQrunArgsFile')
+
+        when:
+        def result = runner.build()
+
+        then:
+        result.task(":genXrunArgsFile").outcome == SUCCESS
+        result.task(":genQrunArgsFile").outcome == SUCCESS
+        testProjectDir.resolve('out/xrun_args.f').toFile().text.contains("-incdir ${testProjectDir.currentPath}\n")
+        testProjectDir.resolve('out/qrun_args.f').toFile().text.contains("+incdir+${testProjectDir.currentPath}\n")
+
+        when:
+        testProjectDir.resolve('out/unrelated.f').toFile() << 'unrelated output'
+        def rerun = runner.build()
+
+        then:
+        rerun.task(":genXrunArgsFile").outcome == UP_TO_DATE
+        rerun.task(":genQrunArgsFile").outcome == UP_TO_DATE
     }
 
     def "'genXrunArgsFile' task skips empty private include directories"() {

@@ -20,6 +20,7 @@ import com.verificationgentleman.gradle.hdvl.internal.FileUtils;
 import com.verificationgentleman.gradle.hdvl.systemverilog.FileOrder;
 import org.gradle.api.file.FileCollection;
 import org.gradle.api.file.FileTree;
+import org.gradle.api.file.ProjectLayout;
 import org.gradle.api.file.RegularFileProperty;
 import org.gradle.api.model.ObjectFactory;
 import org.gradle.api.provider.Property;
@@ -34,6 +35,7 @@ import java.util.List;
 
 public abstract class AbstractGenArgsFile extends SourceTask {
 
+    private final ProjectLayout layout = getProject().getLayout();
     private RegularFileProperty destination;
     private FileCollection privateIncludeDirs;
     private FileCollection exportedIncludeDirs;
@@ -53,15 +55,29 @@ public abstract class AbstractGenArgsFile extends SourceTask {
     @Optional
     public abstract Property<FileOrder> getSvOrder();
 
-    @InputFiles
-    @SkipWhenEmpty
-    @PathSensitive(PathSensitivity.ABSOLUTE)
+    @Internal
     public FileCollection getPrivateIncludeDirs() {
         return privateIncludeDirs;
     }
 
     public void setPrivateIncludeDirs(FileCollection privateIncludeDirs) {
         this.privateIncludeDirs = privateIncludeDirs;
+    }
+
+    @InputFiles
+    @SkipWhenEmpty
+    @PathSensitive(PathSensitivity.ABSOLUTE)
+    protected FileTree getPrivateIncludeFiles() {
+        return privateIncludeFiles(getPrivateIncludeDirs());
+    }
+
+    private FileTree privateIncludeFiles(FileCollection dirs) {
+        // A source directory can be the project root, which also contains Gradle's state and outputs.
+        File buildDir = layout.getBuildDirectory().get().getAsFile();
+        return dirs.getAsFileTree().matching(patterns -> {
+            patterns.exclude(".gradle/**");
+            patterns.exclude(element -> element.getFile().equals(buildDir));
+        });
     }
 
     @InputFiles
@@ -103,8 +119,11 @@ public abstract class AbstractGenArgsFile extends SourceTask {
         FileWriter writer = new FileWriter(destination.get().getAsFile());
         writeExportedHeaders(writer);
         writer.write("-makelib " + getLibName() + "\n");
-        for (File f: getPrivateIncludeDirs().filter(FileUtils::hasFiles))
-            writer.write("  " + getIncdirOpt(f.getAbsolutePath()) + "\n");
+        for (File dir : getPrivateIncludeDirs()) {
+            if (!privateIncludeFiles(layout.files(dir)).isEmpty()) {
+                writer.write("  " + getIncdirOpt(dir.getAbsolutePath()) + "\n");
+            }
+        }
         for (File f: getOrderedSystemVerilogSourceFiles())
             writer.write("  " + f.getAbsolutePath() + "\n");
         for (File f: getCSource())

@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`c`**, **`systemverilog`**: The `c`, `sv` and `svHeaders` source directory sets are now exposed as extensions of the source set instead of conventions, which Gradle 9 removed. Groovy build scripts are unaffected. Kotlin build scripts must replace `withConvention(...)` with the new accessors.
 
+### Fixed
+
+- Fixed false task dependency errors when generating Xrun and Qrun args files with `.` as a SystemVerilog source directory ([issue #119](https://github.com/tudortimi/gradle-hdvl/issues/119)).
+
 ## [0.3.0] - 2026-08-16
 
 ### Fixed
